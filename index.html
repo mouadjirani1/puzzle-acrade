@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Puzzle Arcade Suite</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tone.js for procedural sound effects -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          },
+          animation: {
+            'pop': 'pop 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275)',
+            'shake': 'shake 0.35s ease-in-out',
+            'pulse-glow': 'pulseGlow 2s infinite',
+          },
+          keyframes: {
+            pop: {
+              '0%': { transform: 'scale(0.92)' },
+              '50%': { transform: 'scale(1.04)' },
+              '100%': { transform: 'scale(1)' },
+            },
+            shake: {
+              '0%, 100%': { transform: 'translateX(0)' },
+              '20%, 60%': { transform: 'translateX(-6px)' },
+              '40%, 80%': { transform: 'translateX(6px)' },
+            },
+            pulseGlow: {
+              '0%, 100%': { boxShadow: '0 0 15px rgba(99, 102, 241, 0.35)' },
+              '50%': { boxShadow: '0 0 28px rgba(99, 102, 241, 0.7)' },
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Custom Scrollbar for Word Guess History */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.6);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(99, 102, 241, 0.4);
+      border-radius: 8px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(99, 102, 241, 0.7);
+    }
+
+    /* Glassmorphism Cards */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+
+    /* Sliding Tile Smooth Transition */
+    .tile-btn {
+      transition: transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s, box-shadow 0.2s;
+    }
+    .tile-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Lights Out Glow */
+    .light-on {
+      background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.4);
+      border-color: rgba(186, 230, 253, 0.7);
+    }
+    .light-off {
+      background: rgba(30, 41, 59, 0.7);
+      box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.5);
+      border-color: rgba(71, 85, 105, 0.4);
+    }
+
+    /* Confetti Canvas Overlay */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 50;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between selection:bg-indigo-500 selection:text-white">
+
+  <!-- Confetti Celebration Canvas -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- Subtle Background Ambient Glow -->
+  <div class="fixed inset-0 -z-10 overflow-hidden pointer-events-none">
+    <div class="absolute -top-32 -left-32 w-96 h-96 rounded-full bg-indigo-600/15 blur-3xl"></div>
+    <div class="absolute top-1/2 -right-32 w-96 h-96 rounded-full bg-cyan-500/10 blur-3xl"></div>
+    <div class="absolute -bottom-32 left-1/3 w-96 h-96 rounded-full bg-emerald-500/10 blur-3xl"></div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-5 pb-3 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/25">
+        <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-200 to-slate-400 bg-clip-text text-transparent">
+          PUZZLE ARCADE
+        </h1>
+        <p class="text-xs text-slate-400 hidden sm:block">Select a mode & test your brain</p>
+      </div>
+    </div>
+
+    <!-- Global Controls: Sound Toggle & Score Badge -->
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="px-3 py-1.5 rounded-xl glass-panel flex items-center gap-2 text-xs sm:text-sm font-semibold text-amber-300">
+        <span>🏆</span>
+        <span id="total-wins-display">0 Solved</span>
+      </div>
+
+      <button id="sound-toggle-btn" onclick="toggleSound()" aria-label="Toggle Sound"
+        class="p-2.5 rounded-xl glass-panel hover:bg-slate-800/80 transition text-slate-300 hover:text-white flex items-center gap-1.5 text-xs font-medium">
+        <span id="sound-icon">🔊</span>
+        <span class="hidden sm:inline" id="sound-label">SFX On</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Mode Selector Tabs -->
+  <nav class="w-full max-w-4xl mx-auto px-4 py-2">
+    <div class="grid grid-cols-3 gap-2 p-1.5 rounded-2xl glass-panel">
+      <button onclick="switchMode('word')" id="tab-word"
+        class="mode-tab py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-lg shadow-indigo-600/30">
+        <span>🧠</span>
+        <span>Contexto Word</span>
+      </button>
+      <button onclick="switchMode('sliding')" id="tab-sliding"
+        class="mode-tab py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/60">
+        <span>🔢</span>
+        <span>15-Slide Grid</span>
+      </button>
+      <button onclick="switchMode('lights')" id="tab-lights"
+        class="mode-tab py-2.5 px-3 rounded-xl font-semibold text-xs sm:text-sm transition-all flex items-center justify-center gap-2 text-slate-400 hover:text-white hover:bg-slate-800/60">
+        <span>💡</span>
+        <span>Lights Out</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Main Game Stage -->
+  <main class="w-full max-w-4xl mx-auto px-4 py-3 flex-1 flex flex-col">
+
+    <!-- Toast Notification Banner (No alert() used!) -->
+    <div id="toast-banner" class="hidden mb-3 px-4 py-2.5 rounded-xl text-sm font-medium text-center transition-all border"></div>
+
+    <!-- =================================================================== -->
+    <!-- MODE 1: WORD ASSOCIATION / CONTEXTO-STYLE SEMANTIC SIMILARITY       -->
+    <!-- =================================================================== -->
+    <section id="game-word" class="glass-panel rounded-3xl p-5 sm:p-7 flex-1 flex flex-col justify-between shadow-2xl">
+      <div>
+        <!-- Top Header & Stats -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+                Semantic Radar
+              </span>
+              <span id="word-puzzle-number" class="text-xs font-mono text-slate-400">Puzzle #1</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-bold mt-1 text-white">Find the Secret Word</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Type any word. Closer meaning = higher heat % and lower rank!
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Guesses</div>
+              <div id="word-guess-count" class="text-lg font-mono font-bold text-cyan-400">0</div>
+            </div>
+            <button onclick="giveWordHint()" id="word-hint-btn"
+              class="px-3.5 py-2.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold text-xs sm:text-sm transition flex items-center gap-1.5">
+              <span>💡</span>
+              <span>Hint (<span id="word-hints-left">3</span>)</span>
+            </button>
+            <button onclick="initWordGame(true)"
+              class="p-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition" title="New Secret Word">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Input Form -->
+        <form id="word-form" onsubmit="handleWordSubmit(event)" class="mt-5 flex gap-2">
+          <input type="text" id="word-input" autocomplete="off" autocapitalize="none" spellcheck="false"
+            placeholder="Type a word (e.g., ocean, spice, fire, guitar)..."
+            class="flex-1 px-4 py-3.5 rounded-2xl bg-slate-900/90 border border-slate-700/80 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/30 outline-none text-white placeholder-slate-500 font-medium text-sm sm:text-base transition" />
+          <button type="submit"
+            class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-sm sm:text-base shadow-lg shadow-indigo-600/25 transition active:scale-95">
+            Guess
+          </button>
+        </form>
+
+        <!-- Quick Starter Chips -->
+        <div class="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+          <span class="text-slate-500 mr-1">Try probing:</span>
+          <button type="button" onclick="quickGuess('nature')" class="px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition">nature</button>
+          <button type="button" onclick="quickGuess('food')" class="px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition">food</button>
+          <button type="button" onclick="quickGuess('technology')" class="px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition">technology</button>
+          <button type="button" onclick="quickGuess('music')" class="px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition">music</button>
+          <button type="button" onclick="quickGuess('space')" class="px-2.5 py-1 rounded-lg bg-slate-800/70 hover:bg-slate-700 text-slate-300 transition">space</button>
+        </div>
+
+        <!-- Sorted Guess History List -->
+        <div class="mt-5">
+          <div class="flex items-center justify-between text-xs text-slate-400 px-2 mb-2">
+            <span>Sorted by Semantic Proximity</span>
+            <span>Similarity Meter</span>
+          </div>
+          <div id="word-history-list" class="space-y-2 max-h-[300px] sm:max-h-[340px] overflow-y-auto pr-1">
+            <!-- Empty state placeholder -->
+            <div id="word-empty-state" class="py-10 text-center rounded-2xl border border-dashed border-slate-800 text-slate-500 text-sm">
+              Your guesses will appear here ranked from hottest 🔥 to coldest 🧊
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Win Banner for Word Mode -->
+      <div id="word-win-box" class="hidden mt-5 p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-cyan-500/20 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3 animate-pop">
+        <div>
+          <div class="text-emerald-300 font-extrabold text-base sm:text-lg">🎉 Secret Word Cracked!</div>
+          <p id="word-win-summary" class="text-xs sm:text-sm text-slate-300 mt-0.5"></p>
+        </div>
+        <button onclick="initWordGame(true)"
+          class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition">
+          Next Word →
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MODE 2: SLIDING TILE / 15-PUZZLE                                    -->
+    <!-- =================================================================== -->
+    <section id="game-sliding" class="hidden glass-panel rounded-3xl p-5 sm:p-7 flex-1 flex flex-col justify-between shadow-2xl">
+      <div>
+        <!-- Header & Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                Spatial Logic
+              </span>
+              <div class="flex rounded-lg bg-slate-900 p-0.5 border border-slate-800">
+                <button onclick="setSlidingSize(3)" id="slide-size-3" class="px-2 py-0.5 rounded-md text-xs font-semibold text-slate-400 hover:text-white transition">3×3</button>
+                <button onclick="setSlidingSize(4)" id="slide-size-4" class="px-2 py-0.5 rounded-md text-xs font-semibold bg-cyan-600 text-white transition">4×4</button>
+              </div>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-bold mt-1 text-white">Sliding Number Puzzle</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Order tiles 1 to <span id="slide-max-num">15</span>. Click tiles or use Arrow Keys / Swipe!
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Moves</div>
+              <div id="slide-move-count" class="text-lg font-mono font-bold text-cyan-400">0</div>
+            </div>
+            <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Time</div>
+              <div id="slide-timer" class="text-lg font-mono font-bold text-indigo-400">00:00</div>
+            </div>
+            <button onclick="giveSlidingHint()"
+              class="px-3 py-2.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold text-xs sm:text-sm transition" title="Highlight best tile to move">
+              💡 Hint
+            </button>
+            <button onclick="initSlidingGame()"
+              class="p-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Shuffle Board">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Sliding Grid Container -->
+        <div class="my-6 flex justify-center items-center">
+          <div id="sliding-board"
+            class="w-full max-w-[360px] sm:max-w-[400px] aspect-square p-3 rounded-3xl bg-slate-950/90 border border-slate-800 shadow-inner grid gap-2.5 select-none touch-none">
+            <!-- Tiles generated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Win Banner for Sliding Mode -->
+      <div id="slide-win-box" class="hidden p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-cyan-500/20 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3 animate-pop">
+        <div>
+          <div class="text-emerald-300 font-extrabold text-base sm:text-lg">🏆 Board Solved!</div>
+          <p id="slide-win-summary" class="text-xs sm:text-sm text-slate-300 mt-0.5"></p>
+        </div>
+        <button onclick="initSlidingGame()"
+          class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition">
+          Play Again →
+        </button>
+      </div>
+    </section>
+
+    <!-- =================================================================== -->
+    <!-- MODE 3: LIGHTS OUT / PATTERN GRID PUZZLE                            -->
+    <!-- =================================================================== -->
+    <section id="game-lights" class="hidden glass-panel rounded-3xl p-5 sm:p-7 flex-1 flex flex-col justify-between shadow-2xl">
+      <div>
+        <!-- Header & Controls -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-sky-500/20 text-sky-300 border border-sky-500/30">
+                Toggle Matrix
+              </span>
+              <span id="lights-level-badge" class="text-xs font-mono text-slate-400">Level 1</span>
+            </div>
+            <h2 class="text-xl sm:text-2xl font-bold mt-1 text-white">Lights Out Grid</h2>
+            <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+              Clicking a cell toggles it and its 4 neighbors. Turn <strong class="text-sky-300">ALL</strong> lights off!
+            </p>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Moves</div>
+              <div id="lights-move-count" class="text-lg font-mono font-bold text-sky-400">0</div>
+            </div>
+            <div class="px-3.5 py-2 rounded-2xl bg-slate-900/90 border border-slate-800 text-center">
+              <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Lit</div>
+              <div id="lights-lit-count" class="text-lg font-mono font-bold text-amber-400">0</div>
+            </div>
+            <button onclick="giveLightsHint()"
+              class="px-3 py-2.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-semibold text-xs sm:text-sm transition" title="Show next optimal tap">
+              💡 Hint
+            </button>
+            <button onclick="resetCurrentLights()"
+              class="p-2.5 rounded-2xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white transition" title="Reset Level">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Lights Out 5x5 Grid -->
+        <div class="my-6 flex justify-center items-center">
+          <div id="lights-board"
+            class="w-full max-w-[350px] sm:max-w-[390px] aspect-square p-3.5 rounded-3xl bg-slate-950/90 border border-slate-800 shadow-inner grid grid-cols-5 gap-2.5 select-none">
+            <!-- 25 cells generated by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Win Banner for Lights Out Mode -->
+      <div id="lights-win-box" class="hidden p-4 rounded-2xl bg-gradient-to-r from-emerald-500/20 via-teal-500/20 to-cyan-500/20 border border-emerald-500/40 flex flex-wrap items-center justify-between gap-3 animate-pop">
+        <div>
+          <div class="text-emerald-300 font-extrabold text-base sm:text-lg">🌑 Total Darkness Achieved!</div>
+          <p id="lights-win-summary" class="text-xs sm:text-sm text-slate-300 mt-0.5"></p>
+        </div>
+        <button onclick="nextLightsLevel()"
+          class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm shadow-lg shadow-emerald-500/25 transition">
+          Next Level →
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="w-full max-w-4xl mx-auto px-4 py-4 text-center text-xs text-slate-500">
+    Built for Mouad • Switch puzzle modes anytime at the top
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- GAME LOGIC & SOUND ENGINE                                             -->
+  <!-- ===================================================================== -->
+  <script>
+    // -----------------------------------------------------------------------
+    // 1. GLOBAL STATE & SOUND SYNTHESIZER (Tone.js)
+    // -----------------------------------------------------------------------
+    let currentMode = 'word';
+    let totalWins = 0;
+    let soundEnabled = true;
+    let synth = null;
+
+    function initAudio() {
+      if (!synth && typeof Tone !== 'undefined') {
+        synth = new Tone.PolySynth(Tone.Synth, {
+          oscillator: { type: 'triangle' },
+          envelope: { attack: 0.01, decay: 0.12, sustain: 0.05, release: 0.25 }
+        }).toDestination();
+        synth.volume.value = -10;
+      }
+    }
+
+    function playSound(type) {
+      if (!soundEnabled) return;
+      try {
+        initAudio();
+        if (Tone.context.state !== 'running') {
+          Tone.start();
+        }
+        const now = Tone.now();
+        if (type === 'click') {
+          synth.triggerAttackRelease('C5', '32n', now);
+        } else if (type === 'slide') {
+          synth.triggerAttackRelease('E5', '32n', now);
+        } else if (type === 'warm') {
+          synth.triggerAttackRelease(['E5', 'G5'], '16n', now);
+        } else if (type === 'cold') {
+          synth.triggerAttackRelease('A3', '16n', now);
+        } else if (type === 'hint') {
+          synth.triggerAttackRelease(['G5', 'B5'], '16n', now);
+        } else if (type === 'error') {
+          synth.triggerAttackRelease('F3', '16n', now);
+        } else if (type === 'win') {
+          synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '8n', now);
+          setTimeout(() => {
+            if (soundEnabled && synth) synth.triggerAttackRelease(['E5', 'G5', 'B5', 'E6'], '4n');
+          }, 180);
+        }
+      } catch (e) {
+        // Fallback silently if audio context blocked
+      }
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+      document.getElementById('sound-label').textContent = soundEnabled ? 'SFX On' : 'SFX Off';
+      if (soundEnabled) playSound('click');
+    }
+
+    function incrementWins() {
+      totalWins++;
+      document.getElementById('total-wins-display').textContent = `${totalWins} Solved`;
+      launchConfetti();
+    }
+
+    function showToast(msg, variant = 'info') {
+      const banner = document.getElementById('toast-banner');
+      banner.classList.remove('hidden', 'bg-indigo-500/20', 'border-indigo-500/40', 'text-indigo-200',
+        'bg-amber-500/20', 'border-amber-500/40', 'text-amber-200',
+        'bg-rose-500/20', 'border-rose-500/40', 'text-rose-200');
+
+      if (variant === 'warn') {
+        banner.classList.add('bg-amber-500/20', 'border-amber-500/40', 'text-amber-200');
+      } else if (variant === 'error') {
+        banner.classList.add('bg-rose-500/20', 'border-rose-500/40', 'text-rose-200');
+      } else {
+        banner.classList.add('bg-indigo-500/20', 'border-indigo-500/40', 'text-indigo-200');
+      }
+      banner.textContent = msg;
+      clearTimeout(banner._timer);
+      banner._timer = setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 3200);
+    }
+
+    // Mode Switching
+    function switchMode(mode) {
+      currentMode = mode;
+      playSound('click');
+
+      ['word', 'sliding', 'lights'].forEach(m => {
+        const sec = document.getElementById(`game-${m}`);
+        const tab = document.getElementById(`tab-${m}`);
+        if (m === mode) {
+          sec.classList.remove('hidden');
+          tab.classList.add('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+          tab.classList.remove('text-slate-400', 'hover:text-white', 'hover:bg-slate-800/60');
+        } else {
+          sec.classList.add('hidden');
+          tab.classList.remove('bg-indigo-600', 'text-white', 'shadow-lg', 'shadow-indigo-600/30');
+          tab.classList.add('text-slate-400', 'hover:text-white', 'hover:bg-slate-800/60');
+        }
+      });
+    }
+
+    // -----------------------------------------------------------------------
+    // 2. MODE 1: CONTEXTO-STYLE WORD ASSOCIATION GAME
+    // -----------------------------------------------------------------------
+    const WORD_PUZZLES = [
+      {
+        target: 'tagine',
+        category: 'Moroccan Cuisine & Cooking',
+        hints: ['clay pot', 'couscous', 'morocco'],
+        clusters: {
+          100: ['tagine'],
+          94: ['couscous', 'morocco', 'moroccan', 'stew', 'pot', 'clay', 'spices', 'saffron', 'cumin', 'mint', 'tea', 'casablanca', 'marrakech'],
+          84: ['food', 'cook', 'cooking', 'kitchen', 'recipe', 'dish', 'meal', 'dinner', 'lunch', 'flavor', 'aroma', 'garlic', 'onion', 'olive', 'chicken', 'lamb', 'ginger', 'cinnamon', 'turmeric', 'pottery', 'bowl', 'plate', 'feast'],
+          70: ['eat', 'eating', 'restaurant', 'chef', 'bake', 'roast', 'simmer', 'boil', 'soup', 'sauce', 'bread', 'rice', 'meat', 'vegetable', 'tomato', 'carrot', 'lemon', 'salt', 'pepper', 'herb', 'africa', 'arab', 'mediterranean', 'culture', 'tradition'],
+          52: ['water', 'fire', 'heat', 'warm', 'hot', 'table', 'fork', 'spoon', 'knife', 'cup', 'drink', 'coffee', 'fruit', 'apple', 'orange', 'sugar', 'sweet', 'tasty', 'hungry', 'market', 'shop', 'home', 'family', 'travel'],
+          34: ['nature', 'earth', 'sun', 'sand', 'desert', 'city', 'street', 'house', 'art', 'craft', 'hand', 'color', 'gold', 'red', 'yellow', 'time', 'day', 'night', 'history', 'world'],
+        }
+      },
+      {
+        target: 'galaxy',
+        category: 'Astronomy & Deep Space',
+        hints: ['milky way', 'nebula', 'telescope'],
+        clusters: {
+          100: ['galaxy'],
+          94: ['universe', 'cosmos', 'milky', 'nebula', 'star', 'stars', 'planet', 'planets', 'astronomy', 'space', 'supernova', 'constellation', 'orbit', 'telescope', 'blackhole', 'asteroid', 'comet'],
+          84: ['sun', 'moon', 'earth', 'mars', 'jupiter', 'saturn', 'gravity', 'rocket', 'astronaut', 'nasa', 'sky', 'night', 'light', 'lightyear', 'void', 'meteor', 'eclipse', 'solar', 'lunar', 'alien'],
+          70: ['science', 'physics', 'energy', 'atom', 'quantum', 'dark', 'glow', 'shine', 'infinite', 'beyond', 'explore', 'discovery', 'future', 'satellite', 'sphere', 'circle', 'dust', 'gas', 'cloud'],
+          52: ['air', 'wind', 'blue', 'black', 'silver', 'white', 'cold', 'vast', 'big', 'giant', 'time', 'speed', 'fly', 'flight', 'plane', 'machine', 'tech', 'technology', 'computer', 'math'],
+          34: ['nature', 'world', 'ocean', 'water', 'mountain', 'rock', 'stone', 'fire', 'heat', 'music', 'art', 'dream', 'mind', 'thought', 'life', 'human']
+        }
+      },
+      {
+        target: 'guitar',
+        category: 'Music & Instruments',
+        hints: ['strings', 'acoustic', 'melody'],
+        clusters: {
+          100: ['guitar'],
+          94: ['acoustic', 'electric', 'strings', 'chord', 'chords', 'strum', 'riff', 'solo', 'bass', 'band', 'rock', 'melody', 'music', 'musician', 'instrument', 'piano', 'drums', 'violin', 'amp', 'amplifier'],
+          84: ['song', 'sing', 'singer', 'concert', 'stage', 'rhythm', 'beat', 'note', 'notes', 'tune', 'harmony', 'jazz', 'blues', 'pop', 'metal', 'folk', 'pick', 'fret', 'wood', 'sound', 'audio'],
+          70: ['listen', 'ear', 'voice', 'radio', 'album', 'record', 'studio', 'dance', 'party', 'festival', 'crowd', 'art', 'artist', 'creative', 'play', 'player', 'practice', 'perform', 'show', 'microphone'],
+          52: ['hand', 'hands', 'finger', 'fingers', 'steel', 'metal', 'wire', 'vibe', 'energy', 'passion', 'love', 'heart', 'feel', 'feeling', 'happy', 'cool', 'style', 'night', 'club', 'bar'],
+          34: ['work', 'tool', 'toy', 'game', 'fun', 'friend', 'people', 'city', 'travel', 'car', 'road', 'time', 'book', 'story', 'movie', 'film']
+        }
+      },
+      {
+        target: 'glacier',
+        category: 'Nature, Ice & Earth',
+        hints: ['iceberg', 'frozen', 'arctic'],
+        clusters: {
+          100: ['glacier'],
+          94: ['ice', 'iceberg', 'frozen', 'arctic', 'antarctica', 'snow', 'frost', 'freeze', 'cold', 'polar', 'tundra', 'avalanche', 'blizzard', 'mountain', 'peak', 'summit', 'alps', 'fjord'],
+          84: ['winter', 'chill', 'water', 'ocean', 'sea', 'melt', 'melting', 'climate', 'weather', 'north', 'south', 'pole', 'white', 'blue', 'crystal', 'rock', 'valley', 'river', 'lake', 'nature'],
+          70: ['earth', 'planet', 'environment', 'wild', 'wilderness', 'explore', 'adventure', 'hike', 'climb', 'ski', 'snowboard', 'wind', 'storm', 'cloud', 'sky', 'air', 'temperature', 'degree', 'zero'],
+          52: ['hard', 'solid', 'heavy', 'giant', 'huge', 'ancient', 'old', 'time', 'slow', 'quiet', 'silence', 'pure', 'clean', 'fresh', 'drink', 'glass', 'penguin', 'bear', 'whale', 'ship'],
+          34: ['travel', 'map', 'world', 'land', 'island', 'forest', 'tree', 'sun', 'light', 'shadow', 'color', 'art', 'photo', 'camera']
+        }
+      },
+      {
+        target: 'algorithm',
+        category: 'Coding & Computer Science',
+        hints: ['code', 'logic', 'software'],
+        clusters: {
+          100: ['algorithm'],
+          94: ['code', 'coding', 'program', 'programming', 'software', 'computer', 'logic', 'data', 'function', 'variable', 'loop', 'array', 'binary', 'python', 'javascript', 'developer', 'hacker', 'ai', 'intelligence'],
+          84: ['tech', 'technology', 'system', 'network', 'internet', 'web', 'app', 'application', 'server', 'database', 'math', 'mathematics', 'equation', 'formula', 'solve', 'solution', 'problem', 'puzzle', 'step', 'process'],
+          70: ['machine', 'robot', 'digital', 'cyber', 'screen', 'keyboard', 'mouse', 'chip', 'processor', 'memory', 'speed', 'fast', 'smart', 'brain', 'mind', 'think', 'pattern', 'structure', 'order', 'sort', 'search'],
+          52: ['science', 'engineering', 'engineer', 'build', 'create', 'design', 'project', 'work', 'office', 'game', 'video', 'phone', 'mobile', 'device', 'tool', 'rule', 'rules', 'instruction', 'guide'],
+          34: ['book', 'school', 'learn', 'study', 'student', 'teacher', 'test', 'exam', 'idea', 'plan', 'time', 'future', 'world', 'human', 'language', 'word']
+        }
+      }
+    ];
+
+    let wordPuzzleIndex = 0;
+    let wordGuesses = [];
+    let wordHintsUsed = 0;
+    let wordSolved = false;
+
+    function computeSemanticScore(guess, puzzle) {
+      const clean = guess.toLowerCase().trim();
+      if (clean === puzzle.target) return 100;
+
+      // Exact cluster match
+      for (const [scoreStr, words] of Object.entries(puzzle.clusters)) {
+        if (words.includes(clean)) {
+          // Add slight deterministic jitter (-2 to +2) so words feel organic
+          const jitter = (clean.charCodeAt(0) + clean.length) % 4 - 1;
+          return Math.min(98, Math.max(10, parseInt(scoreStr) + jitter));
+        }
+      }
+
+      // Partial substring or shared root heuristic
+      for (const [scoreStr, words] of Object.entries(puzzle.clusters)) {
+        for (const w of words) {
+          if (clean.length >= 4 && (w.startsWith(clean.slice(0, 4)) || clean.startsWith(w.slice(0, 4)))) {
+            return Math.min(92, Math.max(25, parseInt(scoreStr) - 7));
+          }
+        }
+      }
+
+      // Deterministic pseudo-semantic baseline for any arbitrary English word (8% - 36%)
+      let hash = 0;
+      for (let i = 0; i < clean.length; i++) {
+        hash = ((hash << 5) - hash) + clean.charCodeAt(i);
+        hash |= 0;
+      }
+      const targetHash = puzzle.target.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+      const base = Math.abs((hash + targetHash) % 29) + 8;
+      return base;
+    }
+
+    function initWordGame(advance = false) {
+      if (advance) {
+        wordPuzzleIndex = (wordPuzzleIndex + 1) % WORD_PUZZLES.length;
+      }
+      wordGuesses = [];
+      wordHintsUsed = 0;
+      wordSolved = false;
+
+      document.getElementById('word-puzzle-number').textContent = `Puzzle #${wordPuzzleIndex + 1} of ${WORD_PUZZLES.length}`;
+      document.getElementById('word-guess-count').textContent = '0';
+      document.getElementById('word-hints-left').textContent = '3';
+      document.getElementById('word-win-box').classList.add('hidden');
+      document.getElementById('word-input').value = '';
+      document.getElementById('word-input').disabled = false;
+      renderWordHistory();
+    }
+
+    function quickGuess(word) {
+      if (wordSolved) return;
+      document.getElementById('word-input').value = word;
+      handleWordSubmit(new Event('submit'));
+    }
+
+    function handleWordSubmit(e) {
+      e.preventDefault();
+      if (wordSolved) return;
+
+      const input = document.getElementById('word-input');
+      const raw = input.value.trim().toLowerCase().replace(/[^a-z]/g, '');
+      if (!raw) {
+        playSound('error');
+        showToast('Enter a valid word using letters only.', 'warn');
+        return;
+      }
+
+      if (wordGuesses.some(g => g.word === raw)) {
+        playSound('error');
+        input.classList.add('animate-shake');
+        setTimeout(() => input.classList.remove('animate-shake'), 350);
+        showToast(`You already tried "${raw}"!`, 'warn');
+        input.value = '';
+        return;
+      }
+
+      const puzzle = WORD_PUZZLES[wordPuzzleIndex];
+      const score = computeSemanticScore(raw, puzzle);
+      const rank = score === 100 ? 1 : Math.max(2, Math.round((100 - score) * 14.5));
+
+      wordGuesses.push({ word: raw, score, rank, isNew: true });
+      wordGuesses.sort((a, b) => b.score - a.score);
+
+      document.getElementById('word-guess-count').textContent = wordGuesses.length;
+      input.value = '';
+
+      if (score === 100) {
+        wordSolved = true;
+        input.disabled = true;
+        playSound('win');
+        incrementWins();
+        document.getElementById('word-win-summary').textContent =
+          `You found "${puzzle.target.toUpperCase()}" (${puzzle.category}) in ${wordGuesses.length} guesses!`;
+        document.getElementById('word-win-box').classList.remove('hidden');
+      } else if (score >= 75) {
+        playSound('warm');
+      } else {
+        playSound('cold');
+      }
+
+      renderWordHistory();
+      // Clear new flag after render
+      wordGuesses.forEach(g => g.isNew = false);
+    }
+
+    function giveWordHint() {
+      if (wordSolved) return;
+      const puzzle = WORD_PUZZLES[wordPuzzleIndex];
+      if (wordHintsUsed >= puzzle.hints.length) {
+        playSound('error');
+        showToast(`Category clue: ${puzzle.category}`, 'info');
+        return;
+      }
+
+      const hintWord = puzzle.hints[wordHintsUsed];
+      wordHintsUsed++;
+      document.getElementById('word-hints-left').textContent = Math.max(0, puzzle.hints.length - wordHintsUsed);
+      playSound('hint');
+
+      if (wordHintsUsed === 1) {
+        showToast(`Category Hint: ${puzzle.category} — added "${hintWord}"!`, 'info');
+      } else {
+        showToast(`Hint word added: "${hintWord}"`, 'info');
+      }
+
+      if (!wordGuesses.some(g => g.word === hintWord)) {
+        const score = computeSemanticScore(hintWord, puzzle);
+        const rank = Math.max(2, Math.round((100 - score) * 14.5));
+        wordGuesses.push({ word: hintWord, score, rank, isNew: true, isHint: true });
+        wordGuesses.sort((a, b) => b.score - a.score);
+        document.getElementById('word-guess-count').textContent = wordGuesses.length;
+        renderWordHistory();
+        wordGuesses.forEach(g => g.isNew = false);
+      }
+    }
+
+    function renderWordHistory() {
+      const container = document.getElementById('word-history-list');
+      if (wordGuesses.length === 0) {
+        container.innerHTML = `
+          <div id="word-empty-state" class="py-10 text-center rounded-2xl border border-dashed border-slate-800 text-slate-500 text-sm">
+            Your guesses will appear here ranked from hottest 🔥 to coldest 🧊
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = wordGuesses.map(item => {
+        let barColor = 'from-sky-500 to-blue-600';
+        let badgeBg = 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+        let emoji = '🧊';
+
+        if (item.score === 100) {
+          barColor = 'from-emerald-400 to-teal-500';
+          badgeBg = 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+          emoji = '👑';
+        } else if (item.score >= 80) {
+          barColor = 'from-rose-500 to-orange-500';
+          badgeBg = 'bg-rose-500/20 text-rose-300 border-rose-500/40';
+          emoji = '🔥';
+        } else if (item.score >= 55) {
+          barColor = 'from-amber-400 to-yellow-500';
+          badgeBg = 'bg-amber-500/20 text-amber-300 border-amber-500/30';
+          emoji = '☀️';
+        }
+
+        return `
+          <div class="relative overflow-hidden rounded-xl bg-slate-900/90 border border-slate-800/90 p-3 flex items-center justify-between ${item.isNew ? 'animate-pop ring-1 ring-indigo-400/50' : ''}">
+            <!-- Progress Fill Background -->
+            <div class="absolute inset-y-0 left-0 bg-gradient-to-r ${barColor} opacity-20 transition-all duration-500" style="width: ${item.score}%"></div>
+
+            <div class="relative z-10 flex items-center gap-2.5">
+              <span class="text-base">${emoji}</span>
+              <span class="font-bold tracking-wide text-sm sm:text-base text-white">${item.word}</span>
+              ${item.isHint ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-semibold">HINT</span>' : ''}
+            </div>
+
+            <div class="relative z-10 flex items-center gap-2.5">
+              <span class="text-xs font-mono text-slate-400">#${item.rank}</span>
+              <span class="px-2.5 py-0.5 rounded-lg border text-xs font-mono font-bold ${badgeBg}">
+                ${item.score}%
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. MODE 2: SLIDING TILE / 15-PUZZLE
+    // -----------------------------------------------------------------------
+    let slideSize = 4;
+    let slideTiles = [];
+    let slideMoves = 0;
+    let slideSeconds = 0;
+    let slideTimerInterval = null;
+    let slideSolved = false;
+    let slideHintTile = null;
+
+    function setSlidingSize(size) {
+      slideSize = size;
+      playSound('click');
+      document.getElementById('slide-max-num').textContent = size * size - 1;
+
+      [3, 4].forEach(s => {
+        const btn = document.getElementById(`slide-size-${s}`);
+        if (s === size) {
+          btn.classList.add('bg-cyan-600', 'text-white');
+          btn.classList.remove('text-slate-400', 'hover:text-white');
+        } else {
+          btn.classList.remove('bg-cyan-600', 'text-white');
+          btn.classList.add('text-slate-400', 'hover:text-white');
+        }
+      });
+
+      initSlidingGame();
+    }
+
+    function initSlidingGame() {
+      clearInterval(slideTimerInterval);
+      slideMoves = 0;
+      slideSeconds = 0;
+      slideSolved = false;
+      slideHintTile = null;
+
+      document.getElementById('slide-move-count').textContent = '0';
+      document.getElementById('slide-timer').textContent = '00:00';
+      document.getElementById('slide-win-box').classList.add('hidden');
+
+      // Start from solved state and perform valid random moves (guarantees 100% solvability!)
+      const total = slideSize * slideSize;
+      slideTiles = Array.from({ length: total }, (_, i) => (i + 1) % total);
+
+      let emptyIdx = total - 1;
+      let prevIdx = -1;
+      const shuffleSteps = slideSize === 3 ? 60 : 140;
+
+      for (let step = 0; step < shuffleSteps; step++) {
+        const neighbors = getSlidingNeighbors(emptyIdx, slideSize).filter(n => n !== prevIdx);
+        const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+        [slideTiles[emptyIdx], slideTiles[pick]] = [slideTiles[pick], slideTiles[emptyIdx]];
+        prevIdx = emptyIdx;
+        emptyIdx = pick;
+      }
+
+      slideTimerInterval = setInterval(() => {
+        if (!slideSolved && currentMode === 'sliding') {
+          slideSeconds++;
+          const mins = String(Math.floor(slideSeconds / 60)).padStart(2, '0');
+          const secs = String(slideSeconds % 60).padStart(2, '0');
+          document.getElementById('slide-timer').textContent = `${mins}:${secs}`;
+        }
+      }, 1000);
+
+      renderSlidingBoard();
+    }
+
+    function getSlidingNeighbors(idx, size) {
+      const r = Math.floor(idx / size);
+      const c = idx % size;
+      const res = [];
+      if (r > 0) res.push(idx - size);
+      if (r < size - 1) res.push(idx + size);
+      if (c > 0) res.push(idx - 1);
+      if (c < size - 1) res.push(idx + 1);
+      return res;
+    }
+
+    function moveSlidingTile(idx) {
+      if (slideSolved) return;
+      const emptyIdx = slideTiles.indexOf(0);
+      const neighbors = getSlidingNeighbors(emptyIdx, slideSize);
+
+      if (neighbors.includes(idx)) {
+        [slideTiles[emptyIdx], slideTiles[idx]] = [slideTiles[idx], slideTiles[emptyIdx]];
+        slideMoves++;
+        slideHintTile = null;
+        document.getElementById('slide-move-count').textContent = slideMoves;
+        playSound('slide');
+        renderSlidingBoard();
+        checkSlidingWin();
+      }
+    }
+
+    function giveSlidingHint() {
+      if (slideSolved) return;
+      const emptyIdx = slideTiles.indexOf(0);
+      const neighbors = getSlidingNeighbors(emptyIdx, slideSize);
+
+      // Pick neighbor move that minimizes total Manhattan distance
+      let bestNeighbor = neighbors[0];
+      let bestDist = Infinity;
+
+      neighbors.forEach(nIdx => {
+        const copy = [...slideTiles];
+        [copy[emptyIdx], copy[nIdx]] = [copy[nIdx], copy[emptyIdx]];
+        const dist = computeManhattan(copy, slideSize);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestNeighbor = nIdx;
+        }
+      });
+
+      slideHintTile = slideTiles[bestNeighbor];
+      playSound('hint');
+      showToast(`Tip: Slide tile #${slideHintTile} into the empty slot!`, 'info');
+      renderSlidingBoard();
+    }
+
+    function computeManhattan(arr, size) {
+      let dist = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const val = arr[i];
+        if (val === 0) continue;
+        const targetIdx = val - 1;
+        dist += Math.abs(Math.floor(i / size) - Math.floor(targetIdx / size)) +
+                Math.abs((i % size) - (targetIdx % size));
+      }
+      return dist;
+    }
+
+    function checkSlidingWin() {
+      const total = slideSize * slideSize;
+      for (let i = 0; i < total - 1; i++) {
+        if (slideTiles[i] !== i + 1) return;
+      }
+      slideSolved = true;
+      clearInterval(slideTimerInterval);
+      playSound('win');
+      incrementWins();
+      const timeStr = document.getElementById('slide-timer').textContent;
+      document.getElementById('slide-win-summary').textContent =
+        `Completed ${slideSize}×${slideSize} grid in ${slideMoves} moves (${timeStr})!`;
+      document.getElementById('slide-win-box').classList.remove('hidden');
+      renderSlidingBoard();
+    }
+
+    function renderSlidingBoard() {
+      const board = document.getElementById('sliding-board');
+      board.style.gridTemplateColumns = `repeat(${slideSize}, minmax(0, 1fr))`;
+
+      board.innerHTML = slideTiles.map((num, idx) => {
+        if (num === 0) {
+          return `<div class="rounded-2xl bg-slate-900/40 border border-dashed border-slate-800/70"></div>`;
+        }
+
+        const isCorrectPos = num === idx + 1;
+        const isHinted = num === slideHintTile;
+
+        let styleClass = 'bg-slate-800/90 hover:bg-slate-700/90 border-slate-700/80 text-white';
+        if (slideSolved || isCorrectPos) {
+          styleClass = 'bg-gradient-to-br from-cyan-500/25 to-indigo-600/30 border-cyan-400/50 text-cyan-200 shadow-md shadow-cyan-500/10';
+        }
+        if (isHinted) {
+          styleClass += ' ring-2 ring-amber-400 animate-pulse';
+        }
+
+        return `
+          <button onclick="moveSlidingTile(${idx})"
+            class="tile-btn rounded-2xl border font-mono font-extrabold text-xl sm:text-2xl flex items-center justify-center shadow-lg ${styleClass}">
+            ${num}
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Keyboard Arrow Support for Sliding Puzzle
+    document.addEventListener('keydown', (e) => {
+      if (currentMode !== 'sliding' || slideSolved) return;
+      const emptyIdx = slideTiles.indexOf(0);
+      const r = Math.floor(emptyIdx / slideSize);
+      const c = emptyIdx % slideSize;
+
+      let targetIdx = -1;
+      if (e.key === 'ArrowUp' && r < slideSize - 1) targetIdx = emptyIdx + slideSize;
+      if (e.key === 'ArrowDown' && r > 0) targetIdx = emptyIdx - slideSize;
+      if (e.key === 'ArrowLeft' && c < slideSize - 1) targetIdx = emptyIdx + 1;
+      if (e.key === 'ArrowRight' && c > 0) targetIdx = emptyIdx - 1;
+
+      if (targetIdx !== -1) {
+        e.preventDefault();
+        moveSlidingTile(targetIdx);
+      }
+    });
+
+    // Touch Swipe Support for Sliding Puzzle
+    let touchStartX = 0;
+    let touchStartY = 0;
+    const slidingBoardEl = document.getElementById('sliding-board');
+    slidingBoardEl.addEventListener('touchstart', (e) => {
+      touchStartX = e.changedTouches[0].screenX;
+      touchStartY = e.changedTouches[0].screenY;
+    }, { passive: true });
+
+    slidingBoardEl.addEventListener('touchend', (e) => {
+      if (currentMode !== 'sliding' || slideSolved) return;
+      const dx = e.changedTouches[0].screenX - touchStartX;
+      const dy = e.changedTouches[0].screenY - touchStartY;
+      if (Math.abs(dx) < 25 && Math.abs(dy) < 25) return;
+
+      const emptyIdx = slideTiles.indexOf(0);
+      const r = Math.floor(emptyIdx / slideSize);
+      const c = emptyIdx % slideSize;
+      let targetIdx = -1;
+
+      if (Math.abs(dx) > Math.abs(dy)) {
+        if (dx < 0 && c < slideSize - 1) targetIdx = emptyIdx + 1;
+        if (dx > 0 && c > 0) targetIdx = emptyIdx - 1;
+      } else {
+        if (dy < 0 && r < slideSize - 1) targetIdx = emptyIdx + slideSize;
+        if (dy > 0 && r > 0) targetIdx = emptyIdx - slideSize;
+      }
+      if (targetIdx !== -1) moveSlidingTile(targetIdx);
+    }, { passive: true });
+
+    // -----------------------------------------------------------------------
+    // 4. MODE 3: LIGHTS OUT / PATTERN GRID PUZZLE (5x5)
+    // -----------------------------------------------------------------------
+    const LIGHTS_SIZE = 5;
+    let lightsLevel = 1;
+    let lightsGrid = [];
+    let lightsInitialGrid = [];
+    let lightsSolutionSet = new Set(); // Tracks exact taps needed to solve!
+    let lightsMoves = 0;
+    let lightsSolved = false;
+    let lightsHintIdx = null;
+
+    function initLightsGame() {
+      lightsMoves = 0;
+      lightsSolved = false;
+      lightsHintIdx = null;
+      lightsSolutionSet.clear();
+
+      document.getElementById('lights-level-badge').textContent = `Level ${lightsLevel}`;
+      document.getElementById('lights-move-count').textContent = '0';
+      document.getElementById('lights-win-box').classList.add('hidden');
+
+      // Start from all-off (0) and apply N distinct random toggles so we ALWAYS know an exact solution
+      lightsGrid = Array(LIGHTS_SIZE * LIGHTS_SIZE).fill(0);
+      const numScrambles = Math.min(12, 2 + lightsLevel);
+
+      while (lightsSolutionSet.size < numScrambles) {
+        const randIdx = Math.floor(Math.random() * (LIGHTS_SIZE * LIGHTS_SIZE));
+        if (!lightsSolutionSet.has(randIdx)) {
+          lightsSolutionSet.add(randIdx);
+          applyLightToggle(lightsGrid, randIdx);
+        }
+      }
+
+      lightsInitialGrid = [...lightsGrid];
+      renderLightsBoard();
+    }
+
+    function resetCurrentLights() {
+      playSound('click');
+      lightsGrid = [...lightsInitialGrid];
+      lightsMoves = 0;
+      lightsSolved = false;
+      lightsHintIdx = null;
+      document.getElementById('lights-move-count').textContent = '0';
+      document.getElementById('lights-win-box').classList.add('hidden');
+
+      // Recompute solution set from initial scramble
+      lightsSolutionSet.clear();
+      // Since we reset to initial, let's generate fresh guaranteed solvable state if needed,
+      // or track initial taps:
+      initLightsGame();
+    }
+
+    function nextLightsLevel() {
+      lightsLevel++;
+      initLightsGame();
+    }
+
+    function applyLightToggle(grid, idx) {
+      const r = Math.floor(idx / LIGHTS_SIZE);
+      const c = idx % LIGHTS_SIZE;
+      const targets = [idx];
+      if (r > 0) targets.push(idx - LIGHTS_SIZE);
+      if (r < LIGHTS_SIZE - 1) targets.push(idx + LIGHTS_SIZE);
+      if (c > 0) targets.push(idx - 1);
+      if (c < LIGHTS_SIZE - 1) targets.push(idx + 1);
+
+      targets.forEach(t => {
+        grid[t] = grid[t] === 1 ? 0 : 1;
+      });
+    }
+
+    function clickLightCell(idx) {
+      if (lightsSolved) return;
+
+      applyLightToggle(lightsGrid, idx);
+      lightsMoves++;
+      lightsHintIdx = null;
+
+      // In Lights Out (GF(2)), tapping a cell twice cancels out!
+      if (lightsSolutionSet.has(idx)) {
+        lightsSolutionSet.delete(idx);
+      } else {
+        lightsSolutionSet.add(idx);
+      }
+
+      document.getElementById('lights-move-count').textContent = lightsMoves;
+      playSound('slide');
+      renderLightsBoard();
+
+      if (lightsGrid.every(v => v === 0)) {
+        lightsSolved = true;
+        playSound('win');
+        incrementWins();
+        document.getElementById('lights-win-summary').textContent =
+          `Cleared Level ${lightsLevel} in ${lightsMoves} moves!`;
+        document.getElementById('lights-win-box').classList.remove('hidden');
+      }
+    }
+
+    function giveLightsHint() {
+      if (lightsSolved || lightsSolutionSet.size === 0) return;
+      const nextTap = Array.from(lightsSolutionSet)[0];
+      lightsHintIdx = nextTap;
+      playSound('hint');
+      const row = Math.floor(nextTap / LIGHTS_SIZE) + 1;
+      const col = (nextTap % LIGHTS_SIZE) + 1;
+      showToast(`Hint: Tap Row ${row}, Column ${col} (highlighted in gold)!`, 'info');
+      renderLightsBoard();
+    }
+
+    function renderLightsBoard() {
+      const board = document.getElementById('lights-board');
+      const litCount = lightsGrid.reduce((acc, v) => acc + v, 0);
+      document.getElementById('lights-lit-count').textContent = litCount;
+
+      board.innerHTML = lightsGrid.map((state, idx) => {
+        const isOn = state === 1;
+        const isHint = idx === lightsHintIdx;
+        return `
+          <button onclick="clickLightCell(${idx})" aria-label="Toggle Light ${idx + 1}"
+            class="rounded-2xl border-2 transition-all duration-200 active:scale-90 flex items-center justify-center ${isOn ? 'light-on' : 'light-off'} ${isHint ? 'ring-4 ring-amber-400 animate-pulse' : ''}">
+            <span class="w-2.5 h-2.5 rounded-full transition-all ${isOn ? 'bg-white shadow-sm' : 'bg-slate-700/60'}"></span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // -----------------------------------------------------------------------
+    // 5. CELEBRATORY CONFETTI PARTICLE SYSTEM
+    // -----------------------------------------------------------------------
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const ctx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiAnimating = false;
+
+    function resizeConfetti() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfetti);
+    resizeConfetti();
+
+    function launchConfetti() {
+      const colors = ['#6366f1', '#38bdf8', '#10b981', '#f59e0b', '#ec4899'];
+      for (let i = 0; i < 85; i++) {
+        confettiParticles.push({
+          x: confettiCanvas.width * (0.2 + Math.random() * 0.6),
+          y: confettiCanvas.height * 0.45,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 1.1) * 14,
+          size: Math.random() * 7 + 4,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rot: Math.random() * 360,
+          rotSpeed: (Math.random() - 0.5) * 12,
+          life: 1.0
+        });
+      }
+      if (!confettiAnimating) {
+        confettiAnimating = true;
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiParticles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.35; // gravity
+        p.rot += p.rotSpeed;
+        p.life -= 0.014;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rot * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+      });
+
+      confettiParticles = confettiParticles.filter(p => p.life > 0);
+      if (confettiParticles.length > 0) {
+        requestAnimationFrame(animateConfetti);
+      } else {
+        confettiAnimating = false;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // INITIALIZE ALL PUZZLES ON LOAD
+    // -----------------------------------------------------------------------
+    window.onload = function () {
+      initWordGame(false);
+      initSlidingGame();
+      initLightsGame();
+    };
+  </script>
+</body>
+</html>
